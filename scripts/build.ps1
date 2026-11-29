@@ -6,8 +6,8 @@ param(
     [string]$Configuration = 'Debug',
     [switch]$Install,
     [string]$Apksigner = '',
-    [string]$VersionName = '0.2.21-stability.1',
-    [int]$VersionCode = 267,
+    [string]$VersionName = '0.2.21-stability.2',
+    [int]$VersionCode = 268,
     [string]$OptionalTransportModule = '',
     [string]$OptionalTransportProvider = ''
 )

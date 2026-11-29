@@ -105,6 +105,7 @@ public final class DpMirrorPresentation {
     public void stop() {
         stopping = true;
         AutoRotateAndScaleForMoonlight activePipeline = pipeline;
+        pipeline = null;
         if (activePipeline != null) {
             activePipeline.stop();
         }
@@ -121,8 +122,14 @@ public final class DpMirrorPresentation {
     }
 
     public void stopAndWait() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            // Never wait for a dismissal posted to the thread doing the wait.
+            stop();
+            return;
+        }
         stopping = true;
         AutoRotateAndScaleForMoonlight activePipeline = pipeline;
+        pipeline = null;
         if (activePipeline != null) {
             activePipeline.stop();
         }

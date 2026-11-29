@@ -1,5 +1,7 @@
 # LibreDeX
 
+Current development version: **0.2.21-stability.2**.
+
 **English** · [简体中文](README.zh-CN.md)
 
 **Native DeX desktop mode for the Galaxy Flip series — the Flip 5 and 6 shipped with no DeX at all; the Flip 7 is the first with wired DeX.**

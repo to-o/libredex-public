@@ -6,8 +6,8 @@ plugins {
 
 // Version is normally injected by scripts/build.ps1 via -PlibredexVersionName / -PlibredexVersionCode.
 // The fallbacks below only keep IDE and direct gradlew builds usable.
-def libredexVersionName = project.findProperty('libredexVersionName') ?: '0.2.21-stability.1'
-def libredexVersionCode = (project.findProperty('libredexVersionCode') ?: 267).toString().toInteger()
+def libredexVersionName = project.findProperty('libredexVersionName') ?: '0.2.21-stability.2'
+def libredexVersionCode = (project.findProperty('libredexVersionCode') ?: 268).toString().toInteger()
 // Optional Java-only rebuild using the unchanged native library from a verified
 // release APK. Default builds still compile the native engine from source.
 def prebuiltNativeDir = project.findProperty('libredexPrebuiltNativeDir')
@@ -175,6 +175,7 @@ dependencies {
     implementation libs.androidx.window
     compileOnly project(':hidden-api-stub')
     testImplementation libs.junit
+    testImplementation project(':xposed-stubs')
     androidTestImplementation libs.androidx.junit
     androidTestImplementation libs.androidx.espresso.core
     implementation 'dev.rikka.shizuku:api:13.1.5'

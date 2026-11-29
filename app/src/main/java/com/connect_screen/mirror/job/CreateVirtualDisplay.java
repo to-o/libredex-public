@@ -98,12 +98,15 @@ public class CreateVirtualDisplay {
     }
 
     public static void doPowerOffScreen(Context context) {
-        if (Pref.getFakeScreen() && State.userService != null && !State.stoppingAllSessions) {
-            ScreenSession.setActive(true);
+        if (Pref.getFakeScreen() && SessionLifecycle.isActive()
+                && State.userService != null && !State.stoppingAllSessions) {
             try {
-                State.userService.pressPowerKey();
-                State.log("fake screen power key pressed");
-                return;
+                CurrentScreen source = CurrentScreen.detect(context);
+                if (State.userService.pressPowerKey()) {
+                    screenOffDisplayId = source.displayId;
+                    State.log("fake screen power key pressed");
+                    return;
+                }
             } catch (RemoteException e) {
                 State.log("fake screen power key failed: " + e.getMessage());
             }
@@ -257,21 +260,13 @@ public class CreateVirtualDisplay {
     }
 
     public static void powerOnScreen() {
-        if (Pref.getFakeScreen() && State.userService != null && !State.stoppingAllSessions) {
-            ScreenSession.setActive(true);
-            try {
-                State.userService.pressPowerKey();
-                State.log("fake screen power key pressed to wake");
-                return;
-            } catch (RemoteException e) {
-                State.log("fake screen wake key failed: " + e.getMessage());
-            }
-        }
+        // Recovery must be idempotent: a power-key toggle can turn a lit panel
+        // off, and must never reactivate a session that teardown just stopped.
         BlackScreenOverlayService.hide(State.getContext());
         if (State.isInPureBlackActivity != null) {
             State.isInPureBlackActivity.finish();
         } else {
-            if (State.userService != null) {
+            if (State.userService != null && screenOffDisplayId >= 0) {
                 try {
                     State.userService.stopListenVolumeKey();
                     if (screenOffDisplayId > Display.DEFAULT_DISPLAY) {

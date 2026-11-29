@@ -228,7 +228,7 @@ public class SunshineServer {
             State.log("[ProjectViaMoonlight] context is null before scheduling projection startup");
             return true;
         }
-        SessionLifecycle.start(context, sessionId);
+        SessionLifecycle.start(context, SunshineServer.class);
 
         try {
             SunshineMouse.initialize(width, height);
@@ -272,7 +272,7 @@ public class SunshineServer {
         activeVideoHeight = height;
         Context context = State.getContext();
         if (context != null) {
-            SessionLifecycle.start(context, sessionId);
+            SessionLifecycle.start(context, SunshineServer.class);
         }
         try {
             SunshineMouse.initialize(width, height);
@@ -507,7 +507,7 @@ public class SunshineServer {
             return;
         }
         State.log("Stopping Moonlight projection");
-        SessionLifecycle.stop(State.getContext(), activeSessionId);
+        SessionLifecycle.stop(State.getContext(), SunshineServer.class);
         activeMoonlightSessionId = 0;
         videoSourceCancelled = true;
         Thread videoThread = videoSourceThread;

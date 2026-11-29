@@ -1,3 +1,8 @@
+## 0.2.21-stability.2 (unreleased)
+
+- Keep system display, power, refresh-rate, and keep-awake hooks inactive outside an owned LibreDeX session; end shared session state only after the last owner stops.
+- Stop wired projection cleanup from starting a replacement mirror pipeline, and bound display-layer cleanup to the retiring display identity.
+
 ## 0.2.21-stability.1 (unreleased)
 
 - Recover the Shizuku manager provider and retry a failed LibreDeX helper bind before starting wired output.

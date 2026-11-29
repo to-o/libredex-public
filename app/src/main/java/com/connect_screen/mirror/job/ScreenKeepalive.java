@@ -114,13 +114,18 @@ public final class ScreenKeepalive {
         if (!Pref.getAutoScreenOff()) {
             return;
         }
-        Runnable runnable = () -> {
-            AUTO_SCREEN_OFF.remove(token);
-            if (context == null || !Pref.getAutoScreenOff()) {
-                return;
+        Runnable runnable = new Runnable() {
+            @Override public void run() {
+                // A cancelled callback must not remove a newer timer for the
+                // same output or turn off the screen after the session ended.
+                if (!AUTO_SCREEN_OFF.remove(token, this)
+                        || !SessionLifecycle.isActive()
+                        || context == null || !Pref.getAutoScreenOff()) {
+                    return;
+                }
+                State.log("[ScreenKeepalive] auto screen off after 30s");
+                CreateVirtualDisplay.doPowerOffScreen(context);
             }
-            State.log("[ScreenKeepalive] auto screen off after 30s");
-            CreateVirtualDisplay.doPowerOffScreen(context);
         };
         AUTO_SCREEN_OFF.put(token, runnable);
         MAIN_HANDLER.postDelayed(runnable, AUTO_SCREEN_OFF_DELAY_MS);

@@ -15,16 +15,23 @@ public final class ScreenSession {
     // never keep the fake-screen power hook intercepting the power key.
     private static final String SESSION_ACTIVE_PROP = "dex.lspmirror.session_active";
 
+    private static boolean markedActive;
+
     private ScreenSession() {
     }
 
-    public static void setActive(boolean active) {
+    public static synchronized void setActive(boolean active) {
         if (State.userService == null) {
             return;
         }
         try {
+            if (active && !markedActive) {
+                State.userService.executeShellCommand(
+                        "setprop dex.lspmirror.session_epoch " + System.nanoTime());
+            }
             State.userService.executeShellCommand(
                     "setprop " + SESSION_ACTIVE_PROP + " " + (active ? 1 : 0));
+            markedActive = active;
             State.log("[ScreenSession] session_active=" + active);
         } catch (RemoteException e) {
             State.log("[ScreenSession] setprop failed: " + e.getMessage());

@@ -1,5 +1,7 @@
 # LibreDeX
 
+当前开发版本：**0.2.21-stability.2**。
+
 [English](README.md) · **简体中文**
 
 **原生 DeX 桌面模式，给整个 Galaxy Flip 系列——Flip 5 / Flip 6 完全没有 DeX，Flip 7 才首次支持有线 DeX。**

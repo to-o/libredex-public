@@ -41,4 +41,9 @@ final class DpDisplayCleanupState {
             pending.remove(request.displayId);
         }
     }
+
+    synchronized boolean isRetiring(int displayId) {
+        return displayId > 0 && displayId != currentDisplayId
+                && pending.containsKey(displayId);
+    }
 }

@@ -132,6 +132,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                                     return;
                                 }
                                 syncConfiguredDpDisplay();
+                                if (!managedSessionEnabled()) return;
                                 java.lang.reflect.Field nameField =
                                         info.getClass().getField("name");
                                 String name = (String) nameField.get(info);
@@ -196,6 +197,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                         protected void beforeHookedMethod(MethodHookParam param) {
                             try {
                                 logicalDisplayMapper = param.thisObject;
+                                if (!managedSessionEnabled()) return;
                                 java.lang.reflect.Field displaysField =
                                         param.thisObject.getClass().getField("mLogicalDisplays");
                                 SparseArray<?> displays =
@@ -253,6 +255,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                             @Override
                             protected void afterHookedMethod(MethodHookParam param) {
                                 try {
+                                    if (!managedSessionEnabled()) return;
                                     Object info = param.args[0];
                                     java.lang.reflect.Field uniqueField = info.getClass()
                                             .getField("uniqueId");
@@ -282,6 +285,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                             protected void afterHookedMethod(MethodHookParam param) {
                                 try {
                                     inputManagerService = param.thisObject;
+                                    if (!managedSessionEnabled()) return;
                                     Object result = param.result;
                                     int did = result instanceof Integer ? (Integer) result : -1;
                                     if (did < 0 || !DEX_FLAG_DISPLAY_IDS.contains(did)) {
@@ -339,6 +343,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                                 int displayId = (Integer) param.args[offset];
                                 int state = (Integer) param.args[offset + 1];
                                 if (state == android.view.Display.STATE_OFF
+                                        && managedSessionEnabled()
                                         && DEX_FLAG_DISPLAY_IDS.contains(displayId)) {
                                     param.args[offset + 1] = android.view.Display.STATE_ON;
                                     XposedBridge.log(TAG
@@ -367,7 +372,8 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                         try {
                             int displayId = XposedHelpers.getIntField(
                                     param.thisObject, "mDisplayId");
-                            if (DEX_FLAG_DISPLAY_IDS.contains(displayId)) {
+                            if (managedSessionEnabled()
+                                    && DEX_FLAG_DISPLAY_IDS.contains(displayId)) {
                                 param.result = Boolean.FALSE;
                                 XposedBridge.log(TAG
                                         + ": dex display color fade skipped displayId="
@@ -387,7 +393,8 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                         try {
                             int displayId = XposedHelpers.getIntField(
                                     param.thisObject, "mDisplayId");
-                            if (DEX_FLAG_DISPLAY_IDS.contains(displayId)) {
+                            if (managedSessionEnabled()
+                                    && DEX_FLAG_DISPLAY_IDS.contains(displayId)) {
                                 param.args[0] = 0f;
                             }
                         } catch (Throwable t) {
@@ -411,7 +418,8 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                             protected void afterHookedMethod(MethodHookParam param) {
                                 try {
                                     int displayId = (Integer) param.args[0];
-                                    if (DEX_FLAG_DISPLAY_IDS.contains(displayId)) {
+                                    if (managedSessionEnabled()
+                                            && DEX_FLAG_DISPLAY_IDS.contains(displayId)) {
                                         param.result = Boolean.TRUE;
                                         registerDexController(param.thisObject, displayId);
                                         if (DEX_ELIGIBLE_NOTIFIED.add(displayId)) {
@@ -437,6 +445,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                             @Override
                             protected void afterHookedMethod(MethodHookParam param) {
                                 try {
+                                    if (!managedSessionEnabled()) return;
                                     int did = liveDexDisplayId(inputManagerService);
                                     if (did < 0) {
                                         for (int fakeId : DEX_FLAG_DISPLAY_IDS) {
@@ -506,7 +515,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                             try {
                                 IBinder token = (IBinder) param.args[0];
                                 Integer mirror = MIRROR_TOKENS.get(token);
-                                if (mirror != null && mirror >= 0) {
+                                if (managedSessionEnabled() && mirror != null && mirror >= 0) {
                                     int old = (Integer) param.args[1];
                                     if (MODE_SOURCE.equals(mirrorMode())) {
                                         param.args[1] = mirror;
@@ -562,6 +571,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                                     try {
                                         int old = (Integer) param.args[1];
                                         if (dpMirrorGuardArmed
+                                                && DP_CLEANUP_STATE.isRetiring(dpExternalStackId)
                                                 && configuredDpDisplayId() < 0
                                                 && old == dpExternalStackId) {
                                             param.args[1] = 0;
@@ -798,7 +808,8 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
                 int displayId = (Integer) param.args[0];
-                if (displayId >= 0 && !isActiveDexDisplay(displayId)) {
+                if (displayId >= 0 && managedSessionEnabled()
+                        && !isActiveDexDisplay(displayId)) {
                     param.setResult(null);
                     XposedBridge.log(TAG + ": dex controller registration blocked displayId="
                             + displayId);
@@ -810,13 +821,15 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
     }
 
     private static boolean isActiveDexDisplay(int displayId) {
-        return DEX_FLAG_DISPLAY_IDS.contains(displayId)
-                || configuredDpDisplayId() == displayId;
+        return managedSessionEnabled() && (DEX_FLAG_DISPLAY_IDS.contains(displayId)
+                || configuredDpDisplayId() == displayId);
     }
 
     private static void forcePhoneMirrorLayerStack(
             IBinder token, XC_MethodHook.MethodHookParam param) {
-        if (!dpMirrorGuardArmed || configuredDpDisplayId() >= 0) {
+        if (!dpMirrorGuardArmed
+                || !DP_CLEANUP_STATE.isRetiring(dpExternalStackId)
+                || configuredDpDisplayId() >= 0) {
             return;
         }
         int old = (Integer) param.args[1];
@@ -1532,6 +1545,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
     // DeX keeps the launcher root as an always-on-top freeform task; without this
     // invariant it can sit above the activatable root and cover every app window.
     private static void ensureDexRootOrder(Object tda) {
+        if (!managedSessionEnabled()) return;
         try {
             int displayId = taskDisplayAreaDisplayId(tda);
             if (displayId < 0) {
@@ -1635,7 +1649,6 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
         }
     }
 
-    private static volatile int fakeScreenPowerMode = 0;
 
     // Vote priorities on One UI 16 (services.jar com.android.server.display.mode.Vote):
     //   15 = PRIORITY_SYNCHRONIZED_REFRESH_RATE
@@ -1663,7 +1676,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
             XposedBridge.hookMethod(updateVote, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                    if (!sessionOrDockActive(cl)) {
+                    if (!managedSessionEnabled()) {
                         return;
                     }
                     int displayId = (Integer) param.args[0];
@@ -1706,7 +1719,10 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                     XposedBridge.hookMethod(method, new XC_MethodHook() {
                         @Override
                         protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                            boolean sessionActive = sessionOrDockActive(cl);
+                            if (!managedSessionEnabled()) {
+                                return;
+                            }
+                            boolean sessionActive = true;
                             int mode = (Integer) param.args[1];
                             XposedBridge.log(TAG + ": notifyHFRmode mode=" + mode
                                     + " session=" + sessionActive);
@@ -1791,7 +1807,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
                     try {
-                        if (!sessionOrDockActive(cl)) {
+                        if (!managedSessionEnabled()) {
                             return;
                         }
                         // Throttle: force at most once per 5 s window. This
@@ -1844,7 +1860,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
             XposedBridge.hookMethod(getInfo, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                    if (!sessionOrDockActive(cl)) {
+                    if (!managedSessionEnabled()) {
                         return;
                     }
                     Object self = param.thisObject;
@@ -1927,7 +1943,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
     // the DisplayManagerGlobal lock and issues a DMS binder call. It must not
     // run on a hook callback thread that already holds DMS locks (binder call
     // to the same process waits on the very lock this thread holds -> self
-    // deadlock, same family as the sessionOrDockActive watchdog reboot).
+    // deadlock, same family as the former synchronous dock-probe deadlock).
     // Result is cached and refreshed on a background thread.
     private static volatile Integer dockHighestModeIdCached;
     private static volatile long dockHighestModeIdCachedAtMs;
@@ -1985,6 +2001,17 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
         }
     }
 
+    private static String fakeScreenSessionEpoch = "";
+    private static int fakeScreenPowerMode;
+
+    private static int nextFakeScreenPowerMode(String epoch) {
+        if (!epoch.equals(fakeScreenSessionEpoch)) {
+            fakeScreenSessionEpoch = epoch;
+            fakeScreenPowerMode = 0;
+        }
+        return fakeScreenPowerMode;
+    }
+
     private static void installFakeScreenHooks(ClassLoader cl) {
         try {
             // Hooks are always installed; the runtime checks read the props on
@@ -2008,11 +2035,15 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                                     "android.view.SurfaceControl", false, cl);
                             Method setPower = surfaceControl.getMethod(
                                     "setDisplayPowerMode", IBinder.class, int.class);
-                            setPower.invoke(null, token, fakeScreenPowerMode);
-                            fakeScreenPowerMode = fakeScreenPowerMode == 0 ? 2 : 0;
+                            Class<?> properties = Class.forName("android.os.SystemProperties");
+                            String epoch = (String) properties.getMethod(
+                                    "get", String.class, String.class).invoke(
+                                    null, "dex.lspmirror.session_epoch", "");
+                            int powerMode = nextFakeScreenPowerMode(epoch);
+                            setPower.invoke(null, token, powerMode);
+                            fakeScreenPowerMode = powerMode == 0 ? 2 : 0;
                             param.setResult(null);
-                            XposedBridge.log(TAG + ": fake screen power toggled to "
-                                    + fakeScreenPowerMode);
+                            XposedBridge.log(TAG + ": fake screen power mode=" + powerMode);
                         }
                     });
                 }
@@ -2050,6 +2081,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
     }
 
     private static boolean preventSleepEnabled() {
+        if (!managedSessionEnabled()) return false;
         try {
             Class<?> sp = Class.forName("android.os.SystemProperties");
             java.lang.reflect.Method get = sp.getMethod("get", String.class, String.class);
@@ -2073,87 +2105,10 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
         }
     }
 
-    // Unlock the internal panel whenever a LibreDeX session is running OR an
-    // external (HDMI/DP dock) display is connected: the firmware drops the
-    // phone screen to 60 Hz as soon as a dock is plugged in, even with no
-    // session active. Probe results are cached to avoid binder traffic on the
-    // hot updateVote/notifyHFRmode paths, and probing is skipped until the
-    // system has booted (DMS is not safe to query during early boot).
-    // IMPORTANT: the probe (DisplayManagerGlobal.getDisplayIds) takes the
-    // DisplayManagerGlobal lock and issues a DMS binder call. It must NEVER
-    // run on a hook callback thread: two threads entering the probe at once
-    // can deadlock (each holds one of the DMS/DisplayManagerGlobal locks and
-    // waits for the other), which starves system_server's main/ui/display
-    // threads and trips the watchdog -> soft reboot (seen twice). Probing is
-    // therefore done on a background thread; callbacks only read the cache.
-    private static volatile Boolean dockActiveCached;
-    private static volatile long dockActiveCachedAtMs;
-    private static volatile boolean dockRefreshScheduled;
-
-    private static boolean sessionOrDockActive(ClassLoader cl) {
-        if (sessionActiveEnabled()) {
-            return true;
-        }
-        try {
-            Class<?> sp = Class.forName("android.os.SystemProperties");
-            java.lang.reflect.Method get = sp.getMethod("get", String.class, String.class);
-            String boot = (String) get.invoke(null, "sys.boot_completed", "0");
-            if (!"1".equals(boot)) {
-                return false;
-            }
-        } catch (Throwable ignored) {
-            return false;
-        }
-        long now = android.os.SystemClock.uptimeMillis();
-        if (dockActiveCached != null && now - dockActiveCachedAtMs < 5000L) {
-            return dockActiveCached;
-        }
-        if (!dockRefreshScheduled) {
-            dockRefreshScheduled = true;
-            final ClassLoader fcl = cl;
-            new Thread(() -> {
-                try {
-                    boolean active = probeDockActive(fcl);
-                    dockActiveCached = active;
-                    dockActiveCachedAtMs = android.os.SystemClock.uptimeMillis();
-                } catch (Throwable ignored) {
-                } finally {
-                    dockRefreshScheduled = false;
-                }
-            }, TAG + "-dock-probe").start();
-        }
-        return dockActiveCached != null ? dockActiveCached : false;
-    }
-
-    /** Runs on a background thread only; never call from a hook callback. */
-    private static boolean probeDockActive(ClassLoader cl) {
-        boolean active = false;
-        try {
-            Class<?> dmg = Class.forName(
-                    "android.hardware.display.DisplayManagerGlobal", false, cl);
-            Object global = dmg.getMethod("getInstance").invoke(null);
-            int[] ids = (int[]) dmg.getMethod("getDisplayIds").invoke(global);
-            if (ids != null) {
-                for (int id : ids) {
-                    if (id == 0) {
-                        continue;
-                    }
-                    Object info = dmg.getMethod("getDisplayInfo", int.class)
-                            .invoke(global, id);
-                    if (info == null) {
-                        continue;
-                    }
-                    int type = info.getClass().getField("type").getInt(info);
-                    if (type == 2 || type == 3) { // EXTERNAL / HDMI / VGA
-                        active = true;
-                        break;
-                    }
-                }
-            }
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + ": sessionOrDockActive probe failed: " + t);
-        }
-        return active;
+    // Connecting a dock is a native-system event, not permission to run
+    // LibreDeX hooks. These runtime markers disappear after a reboot.
+    private static boolean managedSessionEnabled() {
+        return sessionActiveEnabled() || isDpSessionActiveThisBoot();
     }
 
     private static IBinder fakeScreenDisplayToken(ClassLoader cl) {
@@ -2323,6 +2278,7 @@ public final class DexLayerStackHook implements IXposedHookLoadPackage {
                 int displayId = (Integer) param.args[1];
                 boolean value = (Boolean) param.args[2];
                 if (value && dpMirrorGuardArmed
+                        && DP_CLEANUP_STATE.isRetiring(dpExternalStackId)
                         && configuredDpDisplayId() < 0
                         && displayId == dpExternalStackId) {
                     param.args[2] = Boolean.FALSE;

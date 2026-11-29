@@ -45,21 +45,26 @@ public class ProjectViaDp implements Job {
     }
 
     public static void stop() {
-        stop(true);
+        stop(false);
     }
 
     public static void stop(boolean startPlainMirror) {
         sessionGeneration++;
         active = false;
-        if (activeMirror) {
-            DpMirrorPresentation mirrorPresentation = activeMirrorPresentation;
-            activeMirrorPresentation = null;
-            if (mirrorPresentation != null) {
+        DpMirrorPresentation mirrorPresentation = activeMirrorPresentation;
+        activeMirrorPresentation = null;
+        if (mirrorPresentation != null) {
+            if (startPlainMirror && activeMirror) {
                 // Keep the live GL pipeline rendering: dismissing it makes the
                 // HDMI sink freeze and only a physical replug recovers it.
                 plainMirrorPresentation = mirrorPresentation;
                 State.log(TAG + ": keep mirror presentation alive for phone mirror");
+            } else {
+                mirrorPresentation.stop();
             }
+        }
+        if (!startPlainMirror) {
+            stopPlainPhoneMirror();
         }
         activeMirror = false;
         activeDisplayId = -1;
@@ -71,11 +76,8 @@ public class ProjectViaDp implements Job {
         InputRouting.detachInputDeviceListener();
         InputRouting.unbindAllExternalInputToDefaultDisplay();
         if (State.externalDisplayId > 0) {
-            // The live GL mirror stays on the external screen. Do not re-project
-            // the phone display underneath it or force-stop the launcher here:
-            // both paths rebuild the display stack (activity relaunch plus
-            // launcher restart), which blanks the Presentation window and
-            // resurrects the DeX UI. DeX teardown belongs to the LSPosed hook.
+            // Trigger retirement of this session's desktop. Ordinary stop
+            // does not create a replacement rendering pipeline.
             forceDisplayInfoQuery(State.externalDisplayId);
         }
         if (startPlainMirror && State.externalDisplayId > 0) {
@@ -114,6 +116,8 @@ public class ProjectViaDp implements Job {
                 State.log(TAG + ": plain phone mirror unavailable display=" + displayId);
                 return;
             }
+            if (generation != plainMirrorGeneration
+                    || externalDisplay.getDisplayId() != displayId) return;
             int refresh = 60;
             if (externalDisplay.getMode() != null) {
                 refresh = Math.round(externalDisplay.getMode().getRefreshRate());
@@ -244,6 +248,10 @@ public class ProjectViaDp implements Job {
             State.log(TAG + ": resetDpMirror rc=" + resetRc);
             if (dexSource) {
                 setConfiguredDisplayId(displayId);
+                if (generation != sessionGeneration) {
+                    if (!active) clearConfiguredDisplayId();
+                    return;
+                }
                 runShell("getprop " + DP_DISPLAY_PROP);
                 forceDisplayInfoQuery(displayId);
                 State.userService.startSecondaryLauncher(displayId, width, height);
@@ -277,6 +285,10 @@ public class ProjectViaDp implements Job {
                         DpMirrorPresentation mirrorPresentation = DpMirrorPresentation.start(
                                 State.getContext(), externalDisplay, source,
                                 width, height, refresh);
+                        if (generation != sessionGeneration) {
+                            if (mirrorPresentation != null) mirrorPresentation.stop();
+                            return;
+                        }
                         if (mirrorPresentation != null) {
                             activeMirrorPresentation = mirrorPresentation;
                             presentationStarted = true;
